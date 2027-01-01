@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://lightinator.de/schemas/lightinator-sming-json-api/connect-api.cfgdb",
+  "title": "Lightinator shared connect API",
+  "type": "object",
+  "store": false,
+  "properties": {
+    "connectParams": {
+      "$ref": "#/definitions/connectParams"
+    }
+  },
+  "definitions": {
+    "connectParams": {
+      "type": "object",
+      "required": ["ssid"],
+      "properties": {
+        "ssid": {
+          "type": "string",
+          "minLength": 1
+        },
+        "password": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "x-lightinator-max-body-bytes": 512
+}
