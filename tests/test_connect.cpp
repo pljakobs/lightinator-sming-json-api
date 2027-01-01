@@ -34,6 +34,11 @@ void expectError(const std::string& body, lightinator::jsonapi::ConnectErrorCode
     expect(result.error().code == code, message);
 }
 
+std::string rawSsidBody(const char* bytes, std::size_t length)
+{
+    return std::string("{\"ssid\":\"") + std::string(bytes, length) + "\"}";
+}
+
 } // namespace
 
 int main()
@@ -76,6 +81,30 @@ int main()
     expect(result.ok(), "unicode escape imported");
     expect(result.params().ssid == "Caf\xc3\xa9", "BMP unicode decoded");
     expect(result.params().password == "\xf0\x9f\x98\x80", "surrogate pair decoded");
+
+    const char invalidStart[] = {'\x80'};
+    expectError(rawSsidBody(invalidStart, sizeof(invalidStart)),
+                ConnectErrorCode::invalid_json, "invalid raw UTF-8 start byte rejected");
+    const char invalidContinuation[] = {'\xc2', 'A'};
+    expectError(rawSsidBody(invalidContinuation, sizeof(invalidContinuation)),
+                ConnectErrorCode::invalid_json, "invalid raw UTF-8 continuation rejected");
+    const char truncated[] = {'\xe2', '\x82'};
+    expectError(rawSsidBody(truncated, sizeof(truncated)),
+                ConnectErrorCode::invalid_json, "truncated raw UTF-8 sequence rejected");
+    const char overlong[] = {'\xe0', '\x80', '\x80'};
+    expectError(rawSsidBody(overlong, sizeof(overlong)),
+                ConnectErrorCode::invalid_json, "overlong raw UTF-8 encoding rejected");
+    const char surrogate[] = {'\xed', '\xa0', '\x80'};
+    expectError(rawSsidBody(surrogate, sizeof(surrogate)),
+                ConnectErrorCode::invalid_json, "raw UTF-8 surrogate rejected");
+    const char outOfRange[] = {'\xf4', '\x90', '\x80', '\x80'};
+    expectError(rawSsidBody(outOfRange, sizeof(outOfRange)),
+                ConnectErrorCode::invalid_json, "out-of-range raw UTF-8 code point rejected");
+
+    result = importConnectBody(rawSsidBody("Caf\xc3\xa9 \xe2\x98\x83", 9));
+    expect(result.ok(), "valid multibyte raw UTF-8 SSID accepted");
+    expect(result.params().ssid == "Caf\xc3\xa9 \xe2\x98\x83",
+           "valid multibyte raw UTF-8 SSID preserved");
 
     if (failures != 0) {
         std::cerr << failures << " test(s) failed\n";

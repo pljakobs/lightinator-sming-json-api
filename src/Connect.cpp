@@ -136,6 +136,54 @@ private:
         }
     }
 
+    static bool isContinuationByte(unsigned char c)
+    {
+        return c >= 0x80U && c <= 0xbfU;
+    }
+
+    bool parseRawUtf8(std::string& output, unsigned char first)
+    {
+        std::size_t remaining;
+        unsigned char secondMin = 0x80U;
+        unsigned char secondMax = 0xbfU;
+        if (first >= 0xc2U && first <= 0xdfU) {
+            remaining = 1;
+        } else if (first >= 0xe0U && first <= 0xefU) {
+            remaining = 2;
+            if (first == 0xe0U) {
+                secondMin = 0xa0U;
+            } else if (first == 0xedU) {
+                secondMax = 0x9fU;
+            }
+        } else if (first >= 0xf0U && first <= 0xf4U) {
+            remaining = 3;
+            if (first == 0xf0U) {
+                secondMin = 0x90U;
+            } else if (first == 0xf4U) {
+                secondMax = 0x8fU;
+            }
+        } else {
+            return false;
+        }
+
+        if (input_.size() - position_ < remaining) return false;
+        const unsigned char second =
+            static_cast<unsigned char>(input_[position_]);
+        if (second < secondMin || second > secondMax) return false;
+        for (std::size_t i = 1; i < remaining; ++i) {
+            if (!isContinuationByte(
+                    static_cast<unsigned char>(input_[position_ + i]))) {
+                return false;
+            }
+        }
+
+        output.push_back(static_cast<char>(first));
+        while (remaining-- != 0) {
+            output.push_back(input_[position_++]);
+        }
+        return true;
+    }
+
     bool parseString(std::string& output)
     {
         if (!consume('"')) return false;
@@ -145,7 +193,11 @@ private:
             if (c == '"') return true;
             if (c < 0x20U) return false;
             if (c != '\\') {
-                output.push_back(static_cast<char>(c));
+                if (c < 0x80U) {
+                    output.push_back(static_cast<char>(c));
+                } else if (!parseRawUtf8(output, c)) {
+                    return false;
+                }
                 continue;
             }
             if (position_ >= input_.size()) return false;
